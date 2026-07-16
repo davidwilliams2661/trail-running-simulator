@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>TRAIL RUNNING SIMULATOR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+  html, body { margin:0; padding:0; overflow:hidden; background:#000; height:100%;
+    font-family: "Courier New", monospace; user-select:none; -webkit-user-select:none;
+    touch-action:none; -webkit-tap-highlight-color:transparent; overscroll-behavior:none; }
+
+  /* ---- mobile touch controls ---- */
+  #tapzones { position:fixed; inset:0; z-index:5; pointer-events:none; display:none; }
+  .zonefoot { position:absolute; bottom:6vh; font-size:min(9vw,44px); font-weight:bold;
+    color:rgba(255,255,255,.22); text-shadow:2px 2px 0 rgba(0,0,0,.5); transition:color .25s, transform .1s; }
+  #footL { left:8vw; } #footR { right:8vw; }
+  .zonefoot.hit { color:rgba(255,255,255,.95); transform:scale(1.18); transition:none; }
+  #mutebtn { position:fixed; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:30;
+    font-size:13px; letter-spacing:2px; color:#aaa; border:2px solid #555; padding:4px 10px;
+    background:rgba(0,0,0,.55); display:none; pointer-events:auto; }
+  #tiltbadge { position:fixed; left:18px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:30;
+    font-size:11px; letter-spacing:2px; color:#3fd5e8; display:none; pointer-events:none;
+    text-shadow:1px 1px 0 #000; }
+  .touch #prompt { pointer-events:auto; padding:16px 30px; background:rgba(0,0,0,.35);
+    border:2px solid #ff3b3b; }
+  .touch .mode-opt { pointer-events:auto; }
+  .tbtn { pointer-events:auto; }
+
+  /* ---- mobile title screen: scrollable, big targets, nothing starts by accident ---- */
+  .touch #title-screen { justify-content:flex-start; overflow-y:auto; touch-action:pan-y;
+    padding:4vh 6vw calc(4vh + env(safe-area-inset-bottom)); box-sizing:border-box; }
+  .touch #title-screen h1 { font-size:min(8vw,44px); margin-top:1vh; }
+  .touch #title-screen h2 { margin-bottom:14px; }
+  .touch #title-screen .rules { font-size:13px; line-height:1.9; }
+  .touch #title-screen .mode-row { margin-top:12px; width:100%; }
+  .touch #title-screen .mode-opt { display:block; margin:8px auto; padding:13px 12px;
+    width:min(82vw,340px); box-sizing:border-box; font-size:16px; }
+  .touch #title-screen .go { display:none; }
+  #tilt-enable-btn { display:none; }
+  .touch #tilt-enable-btn { display:block; margin:8px auto; padding:13px 12px;
+    width:min(82vw,340px); box-sizing:border-box; font-size:16px;
+    border:2px solid #3fd5e8; color:#3fd5e8; background:rgba(0,0,0,.3); }
+  #startbtn { display:none; }
+  .touch #startbtn { display:block; margin:20px auto 6px; padding:16px 12px;
+    width:min(82vw,340px); box-sizing:border-box; font-size:22px; font-weight:bold;
+    letter-spacing:3px; color:#000; background:#3ec93e; border:2px solid #fff;
+    animation:pulse2 .8s infinite alternate; }
+  .touch #title-hiscore { margin-top:12px; padding-bottom:2vh; }
+  canvas { display:block; }
+
+  /* CRT old-school overlay */
+  #crt { position:fixed; inset:0; pointer-events:none; z-index:50; opacity:.16;
+    background:repeating-linear-gradient(0deg, rgba(0,0,0,.55) 0px, rgba(0,0,0,.55) 1px, transparent 2px, transparent 4px); }
+  #flash { position:fixed; inset:0; pointer-events:none; z-index:40; background:#fff; opacity:0;
+    transition:opacity .7s ease-out; }
+
+  #hud { position:fixed; inset:0; pointer-events:none; color:#fff; z-index:10; }
+
+  .bar-wrap { position:absolute; left:18px; width:210px; }
+  #energy-wrap { top:14px; }
+  #tempo-wrap { top:58px; }
+  #groove-wrap { top:102px; }
+  .bar-label { font-size:12px; letter-spacing:2px; margin-bottom:3px; text-shadow:1px 1px 0 #000; }
+  .bar-outer { height:15px; background:rgba(0,0,0,.55); border:2px solid #fff; }
+  .bar-inner { height:100%; width:100%; transition:width .08s linear; }
+  #energy-bar { background:#3ec93e; }
+  #tempo-bar { background:#ffb400; }
+  #groove-bar { background:#d24dff; }
+
+  #score { position:absolute; top:12px; left:50%; transform:translateX(-50%); text-align:center;
+    font-size:26px; font-weight:bold; letter-spacing:3px; text-shadow:2px 2px 0 #000; color:#ffe12b; }
+  #hiscore { font-size:11px; color:#aaa; letter-spacing:2px; }
+
+  #stats { position:absolute; top:14px; right:18px; text-align:right;
+    font-size:15px; text-shadow:1px 1px 0 #000; line-height:1.5; }
+  #speedline { font-size:22px; font-weight:bold; }
+
+  #prompt { position:absolute; left:50%; top:58%; transform:translateX(-50%);
+    font-size:30px; font-weight:bold; color:#ff3b3b; text-shadow:2px 2px 0 #000;
+    display:none; animation:pulse .35s infinite alternate; text-align:center; }
+  @keyframes pulse { from { transform:translateX(-50%) scale(1); } to { transform:translateX(-50%) scale(1.12); } }
+
+  #toasts { position:absolute; left:50%; top:22%; transform:translateX(-50%); text-align:center; width:100%; }
+  .toast { font-size:20px; font-weight:bold; text-shadow:2px 2px 0 #000; margin:2px 0;
+    animation:toastfade 1.6s forwards; }
+  @keyframes toastfade { 0%{opacity:0; transform:translateY(8px);} 12%{opacity:1; transform:translateY(0);}
+    75%{opacity:1;} 100%{opacity:0; transform:translateY(-14px);} }
+
+  #vignette { position:absolute; inset:0; pointer-events:none; opacity:0;
+    background:radial-gradient(ellipse at center, transparent 45%, rgba(160,0,0,.55) 100%); }
+
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; text-align:center; color:#fff; background:rgba(0,0,0,.75); z-index:20; }
+  #title-screen h1 { font-size:min(7vw,56px); letter-spacing:4px; margin:0 0 6px 0; color:#ffb400;
+    text-shadow:3px 3px 0 #000; }
+  #title-screen h2 { font-size:16px; font-weight:normal; margin:0 0 24px 0; color:#aaa; }
+  #title-screen .rules { font-size:15px; line-height:2; }
+  #title-screen .go { margin-top:26px; font-size:20px; color:#3ec93e; animation:pulse2 .8s infinite alternate; }
+  #title-hiscore { margin-top:14px; font-size:14px; color:#ffe12b; letter-spacing:2px; }
+  @keyframes pulse2 { from{opacity:.5;} to{opacity:1;} }
+  .key { display:inline-block; border:2px solid #fff; padding:1px 8px; margin:0 3px; background:#222; }
+  .mode-row { margin-top:24px; font-size:15px; letter-spacing:1px; }
+  .mode-opt { padding:4px 14px; margin:0 8px; border:2px solid #555; color:#888; }
+  .mode-opt.sel { border-color:#3ec93e; color:#3ec93e; background:rgba(62,201,62,.12); }
+  #devbadge { position:absolute; top:146px; left:18px; font-size:12px; letter-spacing:2px;
+    color:#3fd5e8; border:2px solid #3fd5e8; padding:2px 8px; display:none;
+    background:rgba(0,0,0,.55); }
+  #fk-flash { position:fixed; top:32vh; width:100%; text-align:center; z-index:45;
+    font-size:min(20vw,160px); font-weight:bold; color:#ff3b3b; font-family:"Courier New",monospace;
+    text-shadow:5px 5px 0 #000; pointer-events:none; display:none; }
+
+  /* death: F**K first, credits after */
+  #credits-screen { display:none; background:#000; overflow:hidden; }
+  #fk-card { position:absolute; top:34vh; width:100%; text-align:center; z-index:2; background:#000;
+    padding:3vh 0; font-size:min(20vw,160px); font-weight:bold; color:#ff3b3b;
+    transition:top 1s ease-in-out, font-size 1s ease-in-out;
+    animation:slam .25s ease-out; }
+  #fk-card.parked { top:2vh; font-size:min(9vw,64px); }
+  @keyframes slam { from { transform:scale(3.2); opacity:0; } to { transform:scale(1); opacity:1; } }
+  #credits-roll { position:absolute; width:100%; text-align:center; top:100%; z-index:1; }
+  #credits-roll.rolling { animation:roll 12s linear forwards; }
+  @keyframes roll { from { transform:translateY(0); } to { transform:translateY(-215vh); } }
+  #credits-roll .c-title { font-size:32px; color:#ffb400; letter-spacing:4px; margin-bottom:36px; }
+  #credits-roll .c-role { font-size:13px; color:#888; margin-top:24px; letter-spacing:2px; }
+  #credits-roll .c-name { font-size:20px; margin-top:4px; }
+  #credits-restart { position:absolute; bottom:4vh; width:100%; text-align:center; font-size:18px;
+    color:#3ec93e; opacity:0; transition:opacity .5s; z-index:3; }
+  #credits-score { position:absolute; bottom:10vh; width:100%; text-align:center; font-size:16px;
+    color:#ffe12b; letter-spacing:2px; opacity:0; transition:opacity .5s; z-index:3; }
+
+  #finish-screen { display:none; }
+  #finish-screen h1 { font-size:44px; color:#3ec93e; text-shadow:3px 3px 0 #000; margin-bottom:10px; }
+  #finish-screen .res { font-size:18px; line-height:2; }
+  #finish-screen .go { margin-top:26px; font-size:18px; color:#ffb400; }
+</style>
+</head>
+<body>
+<script src="three.min.js"></script>
+
+<div id="crt"></div>
+<div id="flash"></div>
+<div id="tapzones">
+  <div class="zonefoot" id="footL">&larr; L</div>
+  <div class="zonefoot" id="footR">R &rarr;</div>
+</div>
+<div id="mutebtn" class="tbtn">&#9835; ON</div>
+<div id="tiltbadge">TILT: OFF</div>
+<div id="fk-flash">F**K.</div>
+
+<div id="hud">
+  <div class="bar-wrap" id="energy-wrap">
+    <div class="bar-label">ENERGY</div>
+    <div class="bar-outer"><div class="bar-inner" id="energy-bar"></div></div>
+  </div>
+  <div class="bar-wrap" id="tempo-wrap">
+    <div class="bar-label">TEMPO</div>
+    <div class="bar-outer"><div class="bar-inner" id="tempo-bar"></div></div>
+  </div>
+  <div class="bar-wrap" id="groove-wrap">
+    <div class="bar-label">GROOVOMETER</div>
+    <div class="bar-outer"><div class="bar-inner" id="groove-bar"></div></div>
+  </div>
+  <div id="score">000000<div id="hiscore">HI 000000</div></div>
+  <div id="stats">
+    <div id="speedline">0.0 MPH</div>
+    <div id="distline">0 m</div>
+    <div id="elimline">ELIMINATED: 0</div>
+  </div>
+  <div id="devbadge">DEV MODE &mdash; INVINCIBLE</div>
+  <div id="prompt">ELIMINATE?<br><span style="font-size:16px;color:#fff">[SPACE]</span></div>
+  <div id="toasts"></div>
+  <div id="vignette"></div>
+</div>
+
+<div class="screen" id="title-screen">
+  <h1>TRAIL RUNNING SIMULATOR</h1>
+  <h2>a game about rhythm, snacks and violence</h2>
+  <div class="rules">
+    <div>alternate <span class="key">&larr;</span><span class="key">&rarr;</span> to run &mdash; that IS the running</div>
+    <div>160 BPM is the groove. slower drags. faster burns energy for nothing</div>
+    <div>the funk is at 160 &mdash; run on the beat. <span class="key">M</span> mutes (coward)</div>
+    <div>hold <span class="key">A</span><span class="key">D</span> to lean. leaning has inertia. respect it</div>
+    <div>wrong foot, rocks, logs &amp; rivals drain the GROOVOMETER</div>
+    <div>groovometer empty = you explode. old rules</div>
+    <div>grab snacks. manage energy. bonking is real</div>
+    <div><span class="key">SPACE</span> answers certain questions</div>
+  </div>
+  <div class="mode-row">
+    <span class="mode-opt sel" id="mode-race">[1] RACE MODE</span>
+    <span class="mode-opt" id="mode-dev">[2] DEV MODE &mdash; INVINCIBLE</span>
+  </div>
+  <div class="mode-row">
+    <span class="mode-opt" id="level-line">LEVEL 1: THE TRAIL</span>
+    <span class="mode-opt" style="border:none;color:#666">[3] switches level</span>
+  </div>
+  <div class="go">PRESS &larr; OR &rarr; TO RUN</div>
+  <div id="title-hiscore">HI-SCORE 000000</div>
+</div>
+
+<div class="screen" id="credits-screen">
+  <div id="fk-card">F**K.</div>
+  <div id="credits-roll">
+    <div class="c-title">TRAIL RUNNING SIMULATOR</div>
+    <div class="c-role">DIRECTED BY</div><div class="c-name">GRAVITY</div>
+    <div class="c-role">STARRING</div><div class="c-name">YOUR FACE</div>
+    <div class="c-role">AND INTRODUCING</div><div class="c-name">THE GROUND</div>
+    <div class="c-role">STUNT COORDINATOR</div><div class="c-name">NOBODY, CLEARLY</div>
+    <div class="c-role">FOOTWORK CONSULTANT</div><div class="c-name">POSITION VACANT</div>
+    <div class="c-role">GROOVE SUPERVISION</div><div class="c-name">CLEARLY UNSUPERVISED</div>
+    <div class="c-role">CATERING</div><div class="c-name">GUMMIES &amp; CAFFEINATED SUGAR WATER</div>
+    <div class="c-role">THE PRODUCERS WISH TO REMIND YOU</div>
+    <div class="c-name">LEFT, RIGHT, LEFT, RIGHT.<br>IT IS NOT COMPLICATED.</div>
+  </div>
+  <div id="credits-score"></div>
+  <div id="credits-restart">PRESS R TO REASSEMBLE</div>
+</div>
+
+<div class="screen" id="finish-screen">
+  <h1>FINISH!</h1>
+  <div class="res" id="finish-res"></div>
+  <div class="go" id="finish-go">
+    <span class="key tbtn" id="btn-next" style="display:none">NEXT LEVEL [N]</span>
+    <span class="key tbtn" id="btn-again">RUN IT BACK [R]</span>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =========================================================
+   TRAIL RUNNING SIMULATOR
+   ========================================================= */
+
+// ---------- basic three setup ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5d6);
+scene.fog = new THREE.Fog(0x87b5d6, 40, 170);
+
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 400);
+const renderer = new THREE.WebGLRenderer({ antialias:false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const sun = new THREE.DirectionalLight(0xfff2d0, 1.0);
+sun.position.set(30, 60, -20);
+scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xbdd8ff, 0x3d5a2a, 0.85));
+
+// ---------- terrain & levels ----------
+const HILL_START = 350;          // level 1: flat until here, then rolling hills
+function terrainL1(z) {
+  const t = Math.max(0, Math.min(1, (z - HILL_START) / 250));
+  const gentle = 0.25 * Math.sin(z * 0.07);
+  const hills = 4.5 * Math.sin(z * 0.016) + 1.8 * Math.sin(z * 0.041 + 1.7);
+  return gentle + t * hills;
+}
+// level 2: no pleasantries. the wall, then the drop. cosine-eased profile.
+const L2_PTS = [[-500,0],[200,0],[550,55],[1200,0],[9999,0]];
+function terrainL2(z) {
+  let i = 0;
+  while (i < L2_PTS.length - 2 && z > L2_PTS[i+1][0]) i++;
+  const [z0,h0] = L2_PTS[i], [z1,h1] = L2_PTS[i+1];
+  const t = Math.min(1, Math.max(0, (z - z0) / (z1 - z0)));
+  const s = 0.5 - 0.5 * Math.cos(t * Math.PI);
+  return h0 + (h1 - h0) * s + 0.2 * Math.sin(z * 0.09);
+}
+const LEVELS = [
+  { name:'LEVEL 1: THE TRAIL', terrain:terrainL1, finish:1800,
+    calls:[{ z:HILL_START, text:'ROLLING HILLS. PACE YOURSELF.' }] },
+  { name:'LEVEL 2: THE WALL', terrain:terrainL2, finish:1300,
+    calls:[{ z:190, text:'THE WALL. NO WARM-UP. CLIMB.' },
+           { z:560, text:'THE BIG DROP. GOOD LUCK.' }] },
+];
+let curLevel = 0;
+function terrainH(z) { return LEVELS[curLevel].terrain(z); }
+function terrainSlope(z) { return (terrainH(z + 2) - terrainH(z - 2)) / 4; }
+
+const TRAIL_HALF = 3.6;          // narrow. commit to your line.
+const CHUNK_LEN = 60, N_CHUNKS = 8;
+const groundMat = new THREE.MeshLambertMaterial({ color:0x5d8a3c, flatShading:true });
+const trailMat  = new THREE.MeshLambertMaterial({ color:0x9c7a4f, flatShading:true });
+const trunkMat  = new THREE.MeshLambertMaterial({ color:0x6b4a2b });
+const leafMat   = new THREE.MeshLambertMaterial({ color:0x2e6b2e, flatShading:true });
+const leafMat2  = new THREE.MeshLambertMaterial({ color:0x3f7d33, flatShading:true });
+const rockMat   = new THREE.MeshLambertMaterial({ color:0x8a8a8a, flatShading:true });
+const logMat    = new THREE.MeshLambertMaterial({ color:0x7a5230, flatShading:true });
+
+function seededRand(seed) { // deterministic per chunk
+  let s = seed % 2147483647; if (s <= 0) s += 2147483646;
+  return () => (s = s * 16807 % 2147483647) / 2147483647;
+}
+
+function makeTree(rnd) {
+  const g = new THREE.Group();
+  const h = 2.5 + rnd() * 3;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, h*0.4, 5), trunkMat);
+  trunk.position.y = h*0.2;
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(1 + rnd()*0.9, h*0.85, 6), rnd()<0.5?leafMat:leafMat2);
+  cone.position.y = h*0.4 + h*0.4;
+  g.add(trunk, cone);
+  return g;
+}
+const ROCK_MATS = [0x8a8a8a, 0x767d76, 0x9a9186, 0x6f6f78, 0x7d8a6f, 0xa39b8a]
+  .map(c => new THREE.MeshLambertMaterial({ color:c, flatShading:true }));
+function makeRock(rnd, size) {
+  const r = size !== undefined ? size : 0.35 + rnd()*0.9;
+  const geos = [
+    () => new THREE.IcosahedronGeometry(r, 0),
+    () => new THREE.DodecahedronGeometry(r, 0),
+    () => new THREE.OctahedronGeometry(r, 0),
+    () => new THREE.BoxGeometry(r*1.5, r*0.9, r*1.2),
+  ];
+  const m = new THREE.Mesh(geos[Math.floor(rnd()*geos.length)](),
+    ROCK_MATS[Math.floor(rnd()*ROCK_MATS.length)]);
+  m.scale.set(0.7 + rnd()*0.8, 0.45 + rnd()*0.95, 0.7 + rnd()*0.8); // squashed, stretched, lumpy
+  m.rotation.set(rnd()*3, rnd()*3, rnd()*3);
+  return m;
+}
+
+const chunks = [];
+function buildChunk() {
+  const group = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(60, CHUNK_LEN, 10, 12);
+  geo.rotateX(-Math.PI/2);
+  const ground = new THREE.Mesh(geo, groundMat);
+  const tgeo = new THREE.PlaneGeometry(TRAIL_HALF*2 + 1.8, CHUNK_LEN, 4, 12);
+  tgeo.rotateX(-Math.PI/2);
+  const trail = new THREE.Mesh(tgeo, trailMat);
+  group.add(ground, trail);
+  const decor = new THREE.Group();
+  group.add(decor);
+  scene.add(group);
+  return { group, ground, trail, decor, z0:-9999 };
+}
+function shapeChunk(c, z0) {
+  c.z0 = z0;
+  c.group.position.set(0, 0, 0);
+  for (const [mesh, isTrail] of [[c.ground,false],[c.trail,true]]) {
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = z0 + pos.getZ(i) + CHUNK_LEN/2;
+      let y = terrainH(z) + (isTrail ? 0.03 : 0);
+      if (!isTrail) {
+        const ax = Math.abs(x);
+        if (ax > 6) y += (ax-6) * 0.12 * (1 + 0.6*Math.sin(x*1.3 + z*0.25)); // rough shoulders
+      }
+      pos.setY(i, y);
+    }
+    pos.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
+    mesh.position.z = z0 + CHUNK_LEN/2;
+  }
+  const rnd = seededRand(Math.floor(z0) + 12345);
+  c.decor.clear();
+  const n = 6 + Math.floor(rnd()*5);
+  for (let i = 0; i < n; i++) {
+    const side = rnd() < 0.5 ? -1 : 1;
+    const x = side * (6.5 + rnd()*14);
+    const z = z0 + rnd()*CHUNK_LEN;
+    const obj = rnd() < 0.72 ? makeTree(rnd) : makeRock(rnd);
+    obj.position.set(x, terrainH(z) + (Math.abs(x)>6 ? (Math.abs(x)-6)*0.12 : 0), z);
+    c.decor.add(obj);
+  }
+}
+for (let i = 0; i < N_CHUNKS; i++) {
+  const c = buildChunk();
+  shapeChunk(c, (i-1) * CHUNK_LEN);
+  chunks.push(c);
+}
+
+// ---------- runner avatar (blocky, but nobody looks the same) ----------
+const SKINS = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xd9a066];
+const HAIR_COLORS = [0x1a1a1a, 0x1a1a1a, 0x3b2416, 0x6b4a2b, 0xd8b04a, 0xb5501e, 0x999999, 0xff5fa2, 0x2fd06e];
+const VEST_COLORS = [0xff6a00, 0xffe12b, 0x39ff6a];
+const CHEER_COLORS = [0xff5fa2, 0xb13fd6, 0x3fa9f5, 0xff3b3b];
+const BODY_TYPES = {
+  avg:    { chest:0.68, hip:0.52, depth:0.38, limb:1.0 },
+  skinny: { chest:0.48, hip:0.38, depth:0.26, limb:0.7 },
+  heavy:  { chest:0.88, hip:0.86, depth:0.60, limb:1.5 },
+  v:      { chest:1.00, hip:0.42, depth:0.44, limb:1.15 },
+  pear:   { chest:0.50, hip:0.90, depth:0.42, limb:0.95 },
+};
+function makeRunner(shirtColor, shortColor) {
+  const isPlayer = shirtColor !== undefined;
+  const g = new THREE.Group();
+  const parts = {};
+  const mat = c => new THREE.MeshLambertMaterial({ color:c });
+  const box = (w,h,d,m) => new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m);
+
+  // ---- body plan ----
+  const H = 0.85 + Math.random()*0.4;      // stature: 0.85 short .. 1.25 tall
+  const btNames = Object.keys(BODY_TYPES);
+  const dims = BODY_TYPES[btNames[Math.floor(Math.random()*btNames.length)]];
+  const skin = mat(SKINS[Math.floor(Math.random()*SKINS.length)]);
+
+  // ---- outfit ----
+  let outfit = 'plain';
+  if (!isPlayer) {
+    const r = Math.random();
+    outfit = r < 0.13 ? 'tux' : r < 0.26 ? 'cheer' : r < 0.46 ? 'jersey' : 'plain';
+  }
+  let shirtC = isPlayer ? shirtColor : RIVAL_COLORS[Math.floor(Math.random()*RIVAL_COLORS.length)];
+  let shortC = isPlayer ? shortColor : 0x222222;
+  if (outfit === 'tux')  { shirtC = 0x101010; shortC = 0x101010; }
+  if (outfit === 'cheer'){ shirtC = CHEER_COLORS[Math.floor(Math.random()*CHEER_COLORS.length)]; shortC = 0xffffff; }
+  const shirt = mat(shirtC), shorts = mat(shortC);
+
+  const legH = 0.78*H, torsoH = 0.85*H;
+  const chestY = legH + torsoH*0.66;
+  const headS = 0.38 + Math.random()*0.1;
+  const headY = legH + torsoH + headS*0.62;
+  const shoulderY = legH + torsoH*0.9;
+  const armW = Math.max(0.13, 0.2*dims.limb), armLen = 0.72*H;
+  const legW = Math.max(0.16, 0.26*dims.limb);
+
+  // torso: chest + hips as separate blocks so V and pear actually read
+  parts.torso = box(dims.chest, torsoH*0.66, dims.depth, shirt); parts.torso.position.y = chestY;
+  const hips = box(dims.hip, torsoH*0.42, dims.depth*0.92, shorts);
+  hips.position.y = legH + torsoH*0.2;
+  g.add(hips);
+
+  parts.head = box(headS, headS, headS, skin); parts.head.position.y = headY;
+
+  function limb(w, len, m, jx, jy, key) {
+    const pivot = new THREE.Group(); pivot.position.set(jx, jy, 0);
+    const mesh = box(w, len, w, m); mesh.position.y = -len/2;
+    pivot.add(mesh); parts[key] = pivot; return pivot;
+  }
+  const armX = dims.chest/2 + armW/2 + 0.02;
+  limb(armW, armLen, shirt, -armX, shoulderY, 'armL');
+  limb(armW, armLen, shirt,  armX, shoulderY, 'armR');
+  const legX = Math.max(0.13, dims.hip*0.27);
+  limb(legW, legH, shorts, -legX, legH, 'legL');
+  limb(legW, legH, shorts,  legX, legH, 'legR');
+
+  // ---- hair or hat ----
+  const hairM = mat(HAIR_COLORS[Math.floor(Math.random()*HAIR_COLORS.length)]);
+  if (!isPlayer && Math.random() < 0.12) {           // cowboy hat
+    const hatM = mat(Math.random() < 0.5 ? 0x8a6a3f : 0x4a3520);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(headS*0.95, headS*0.95, 0.05, 8), hatM);
+    brim.position.y = headY + headS*0.55;
+    const crown = box(headS*0.72, headS*0.5, headS*0.72, hatM);
+    crown.position.y = headY + headS*0.82;
+    g.add(brim, crown);
+  } else {
+    const style = ['bald','afro','mohawk','slick','bowl','ponytail'][Math.floor(Math.random()*6)];
+    if (style === 'afro') {
+      const fro = new THREE.Mesh(new THREE.IcosahedronGeometry(headS*0.78, 1), hairM);
+      fro.position.y = headY + headS*0.42;
+      g.add(fro);
+    } else if (style === 'mohawk') {
+      const hawk = box(0.09, headS*0.75, headS*1.15, hairM);
+      hawk.position.y = headY + headS*0.72;
+      g.add(hawk);
+    } else if (style === 'slick') {                  // greaser mop, combed back
+      const slick = box(headS*1.04, headS*0.32, headS*1.08, mat(0x0d0d0d));
+      slick.position.set(0, headY + headS*0.56, -headS*0.06);
+      g.add(slick);
+    } else if (style === 'bowl') {
+      const bowl = box(headS*1.18, headS*0.5, headS*1.18, hairM);
+      bowl.position.y = headY + headS*0.44;
+      g.add(bowl);
+    } else if (style === 'ponytail') {
+      const top = box(headS*1.06, headS*0.3, headS*1.06, hairM);
+      top.position.y = headY + headS*0.52;
+      const tail = box(0.12, headS*0.95, 0.12, hairM);
+      tail.position.set(0, headY + headS*0.1, -headS*0.68);
+      tail.rotation.x = 0.35;
+      g.add(top, tail);
+    } // bald: the wind resistance build
+  }
+
+  // ---- accessories (rivals only; you race in team blue) ----
+  if (!isPlayer) {
+    if (outfit === 'jersey') {                       // number patch on the back
+      const patch = box(dims.chest*0.5, torsoH*0.3, 0.02, mat(0xffffff));
+      patch.position.set(0, torsoH*0.02, -(dims.depth/2 + 0.012));
+      parts.torso.add(patch);
+    }
+    if (outfit === 'tux') {                          // bib + bowtie. race day formal.
+      const bib = box(dims.chest*0.42, torsoH*0.48, 0.02, mat(0xffffff));
+      bib.position.set(0, torsoH*0.04, dims.depth/2 + 0.012);
+      parts.torso.add(bib);
+      const bow = box(0.15, 0.07, 0.04, mat(0x101010));
+      bow.position.set(0, torsoH*0.27, dims.depth/2 + 0.03);
+      parts.torso.add(bow);
+    }
+    if (outfit === 'cheer') {                        // skirt + pompoms
+      const skirt = new THREE.Mesh(
+        new THREE.CylinderGeometry(dims.hip*0.55, dims.hip*0.95, 0.26, 8), mat(0xffffff));
+      skirt.position.y = legH + 0.02;
+      g.add(skirt);
+      for (const key of ['armL','armR']) {
+        const pom = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0),
+          mat(CHEER_COLORS[Math.floor(Math.random()*CHEER_COLORS.length)]));
+        pom.position.y = -armLen - 0.05;
+        parts[key].add(pom);
+      }
+    }
+    if (outfit === 'plain' && Math.random() < 0.2) { // running vest
+      const vest = box(dims.chest*0.95, torsoH*0.42, 0.05,
+        mat(VEST_COLORS[Math.floor(Math.random()*VEST_COLORS.length)]));
+      vest.position.set(0, torsoH*0.03, dims.depth/2 + 0.028);
+      parts.torso.add(vest);
+    }
+    if (Math.random() < 0.15) {                      // gold chain
+      const chain = new THREE.Mesh(new THREE.BoxGeometry(dims.chest*0.55, 0.05, 0.03),
+        new THREE.MeshLambertMaterial({ color:0xffd24a, emissive:0xffd24a, emissiveIntensity:0.35 }));
+      chain.position.set(0, torsoH*0.22, dims.depth/2 + 0.02);
+      parts.torso.add(chain);
+    }
+    if (Math.random() < 0.15) {                      // trekking poles, they swing with the arms
+      for (const key of ['armL','armR']) {
+        const poleLen = Math.max(0.5, shoulderY - armLen);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, poleLen, 5), mat(0x555555));
+        pole.position.y = -armLen - poleLen/2 + 0.06;
+        parts[key].add(pole);
+      }
+    }
+  }
+
+  for (const k in parts) g.add(parts[k]);
+  scene.add(g);
+  return { group:g, parts, phase:Math.random()*6 };
+}
+function animRunner(r, phase, intensity) {
+  const p = r.parts, s = Math.sin(phase), c = Math.cos(phase);
+  p.legL.rotation.x =  s * 0.9 * intensity;
+  p.legR.rotation.x = -s * 0.9 * intensity;
+  p.armL.rotation.x = -s * 1.1 * intensity;
+  p.armR.rotation.x =  s * 1.1 * intensity;
+  p.torso.rotation.x = 0.12 * intensity;
+  p.head.rotation.x = -0.08 * intensity;
+  r.group.position.y += Math.abs(c) * 0.09 * intensity;
+}
+
+// ---------- ragdoll & gibs ----------
+const ragdolls = []; // {mesh, v:Vector3, av:Vector3, settled}
+function addBody(mesh, v) {
+  const body = { mesh, v,
+    av: new THREE.Vector3((Math.random()-0.5)*16, (Math.random()-0.5)*16, (Math.random()-0.5)*16),
+    settled: 0 };
+  ragdolls.push(body);
+  return body;
+}
+function ragdollize(runner, baseVel, spread) {
+  const meshes = [];
+  runner.group.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const m of meshes) {
+    const wp = new THREE.Vector3(), wq = new THREE.Quaternion();
+    m.getWorldPosition(wp); m.getWorldQuaternion(wq);
+    scene.attach(m);
+    addBody(m, baseVel.clone().add(new THREE.Vector3(
+      (Math.random()-0.5)*spread, Math.random()*spread*0.8, (Math.random()-0.5)*spread)));
+  }
+  runner.group.visible = false;
+}
+function spawnGibs(x, y, z, n) {
+  const cols = [0xaa1111, 0x771111, 0x2d7fd3, 0xd9a066];
+  for (let i = 0; i < n; i++) {
+    const s = 0.1 + Math.random()*0.22;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(s, s, s),
+      new THREE.MeshLambertMaterial({ color: cols[Math.floor(Math.random()*cols.length)] }));
+    m.position.set(x, y + 0.8, z);
+    scene.add(m);
+    addBody(m, new THREE.Vector3((Math.random()-0.5)*16, 4 + Math.random()*11, (Math.random()-0.5)*16));
+  }
+}
+function updateRagdolls(dt) {
+  for (const b of ragdolls) {
+    if (b.settled > 1.2) continue;
+    b.v.y -= 22 * dt;
+    b.mesh.position.addScaledVector(b.v, dt);
+    b.mesh.rotation.x += b.av.x * dt;
+    b.mesh.rotation.y += b.av.y * dt;
+    b.mesh.rotation.z += b.av.z * dt;
+    const gy = terrainH(b.mesh.position.z) + 0.22;
+    if (b.mesh.position.y < gy) {
+      b.mesh.position.y = gy;
+      if (b.v.y < 0) b.v.y = -b.v.y * 0.35;
+      b.v.x *= 0.7; b.v.z *= 0.7;
+      b.av.multiplyScalar(0.6);
+      if (b.v.lengthSq() < 0.4) b.settled += dt * 4; else b.settled = 0;
+    }
+  }
+}
+
+// ---------- pickups ----------
+const PICKUP_TYPES = [
+  { name:'WATER',                  energy:10, color:0x3fa9f5, w:0.35, h:0.6,  odds:0.34 },
+  { name:'GUMMIES',                energy:18, color:0xff5fa2, w:0.5,  h:0.35, odds:0.30 },
+  { name:'RUNNER SNACK',           energy:28, color:0x9c5a1e, w:0.6,  h:0.28, odds:0.22 },
+  { name:'CAFFEINATED SUGAR WATER',energy:45, color:0xffe12b, w:0.35, h:0.7,  odds:0.14, boost:true },
+];
+const pickups = []; // {mesh, type, z, x, taken}
+function spawnPickup(z) {
+  let r = Math.random(), type = PICKUP_TYPES[0];
+  for (const t of PICKUP_TYPES) { if (r < t.odds) { type = t; break; } r -= t.odds; }
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(type.w, type.h, type.w),
+    new THREE.MeshLambertMaterial({ color:type.color, emissive:type.color, emissiveIntensity:0.25 }));
+  const x = (Math.random()*2-1) * (TRAIL_HALF - 0.8);
+  mesh.position.set(x, terrainH(z) + 0.9, z);
+  scene.add(mesh);
+  pickups.push({ mesh, type, z, x, taken:false });
+}
+
+// ---------- obstacles: rocks & logs ON the trail ----------
+const BARK_MATS = [0x7a5230, 0x6b4a2b, 0x8a6a3f, 0x5d4426]
+  .map(c => new THREE.MeshLambertMaterial({ color:c, flatShading:true }));
+const obstacles = []; // {mesh, z, x, halfW, hit, passed, kind}
+function spawnObstacle(z) {
+  const isLog = Math.random() < 0.4;
+  let mesh, halfW, x, y = terrainH(z) + 0.3;
+  if (isLog) {
+    const len = 1.6 + Math.random()*2.9;             // twig to full deadfall
+    const rad = 0.18 + Math.random()*0.24;
+    const bark = BARK_MATS[Math.floor(Math.random()*BARK_MATS.length)];
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(rad*0.85, rad, len, 7), bark);
+    mesh.rotation.z = Math.PI/2;
+    mesh.rotation.y = (Math.random()-0.5) * 0.6;     // fallen askew, not placed
+    const stubs = Math.floor(Math.random()*3);       // broken branches
+    for (let i = 0; i < stubs; i++) {
+      const stub = new THREE.Mesh(new THREE.CylinderGeometry(rad*0.3, rad*0.4, 0.4 + Math.random()*0.5, 5), bark);
+      stub.position.set((Math.random()-0.5)*0.6, (Math.random()-0.5)*len*0.7, 0);
+      stub.rotation.z = (Math.random()-0.5)*2 + Math.PI/2;
+      mesh.add(stub);
+    }
+    halfW = len/2;
+    y = terrainH(z) + rad;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    x = side * (TRAIL_HALF - halfW + 0.9);           // pokes in from one edge
+  } else {
+    const r = 0.4 + Math.random()*0.55;              // pebble-with-ambition to boulder
+    mesh = makeRock(Math.random, r);
+    halfW = r * 1.1;
+    x = (Math.random()*2-1) * (TRAIL_HALF - 0.7);
+  }
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  obstacles.push({ mesh, z, x, halfW, hit:false, passed:false, kind: isLog ? 'LOG' : 'ROCK' });
+}
+
+// ---------- rivals ----------
+const RIVAL_COLORS = [0xcc3333, 0x9933cc, 0x2d7fd3, 0xe07b1f, 0x2fa86e, 0xd3c22d];
+const rivals = []; // {runner, z, x, speed, alive, passed, menaceT, shoved, wasBehind}
+function spawnRival(z, speed) {
+  const runner = makeRunner();   // random body, hair, outfit, accessories
+  const rv = { runner, z, x:(Math.random()*2-1)*2.4,
+               speed: speed !== undefined ? speed : 5.6 + Math.random()*2.7,  // some WILL outrun you
+               wob:Math.random()*6, alive:true, passed:false, menaceT:0, shoved:false,
+               wasBehind:false, passedYou:false };
+  runner.group.position.set(rv.x, terrainH(z), z);
+  rivals.push(rv);
+  return rv;
+}
+
+// ---------- finish line ----------
+let FINISH_Z = LEVELS[0].finish;
+const finishG = (function buildFinish() {
+  const g = new THREE.Group();
+  const poleMat = new THREE.MeshLambertMaterial({ color:0xeeeeee });
+  for (const sx of [-4.5, 4.5]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 5, 6), poleMat);
+    p.position.set(sx, 2.5, 0); g.add(p);
+  }
+  const banner = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.1, 0.1),
+    new THREE.MeshLambertMaterial({ color:0xff3b3b }));
+  banner.position.y = 4.6; g.add(banner);
+  scene.add(g);
+  return g;
+})();
+
+// ---------- audio ----------
+let AC = null;
+function audio() {
+  if (!AC) AC = new (window.AudioContext||window.webkitAudioContext)();
+  if (AC.state === 'suspended') AC.resume().catch(() => {});
+  return AC;
+}
+function beep(freq, dur, type='square', gain=0.06, slide=0) {
+  try {
+    const ctx = audio(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    if (slide) o.frequency.linearRampToValueAtTime(Math.max(20, freq+slide), ctx.currentTime+dur);
+    g.gain.setValueAtTime(gain, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime+dur);
+  } catch(e) {}
+}
+// the FAHH: one recorded scream, pitch-shifted per victim
+let fahhBuf = null;
+const fahhEl = new Audio('fahhh.mp3');      // fallback for file:// where fetch is blocked
+fahhEl.preload = 'auto';
+fetch('fahhh.mp3')
+  .then(r => r.arrayBuffer())
+  .then(b => audio().decodeAudioData(b))
+  .then(buf => { fahhBuf = buf; })
+  .catch(() => {});
+function fuuuck(rate) {                     // rate < 1 deep & long, > 1 shrill & surprised
+  try {
+    if (fahhBuf) {
+      const ctx = audio();
+      const src = ctx.createBufferSource();
+      src.buffer = fahhBuf;
+      src.playbackRate.value = rate;
+      const g = ctx.createGain(); g.gain.value = 0.9;
+      src.connect(g).connect(ctx.destination);
+      src.start();
+    } else {
+      const a = fahhEl.cloneNode();
+      a.preservesPitch = false;
+      a.playbackRate = Math.max(0.25, Math.min(4, rate));
+      a.volume = 0.9;
+      a.play().catch(() => {});
+    }
+  } catch (e) {
+    beep(500, 0.7, 'sawtooth', 0.12, -380); // wail fallback
+  }
+}
+
+function boom() {
+  try {
+    const ctx = audio();
+    const len = ctx.sampleRate * 0.6;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 2.2);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(3000, ctx.currentTime);
+    f.frequency.exponentialRampToValueAtTime(120, ctx.currentTime + 0.55);
+    const g = ctx.createGain(); g.gain.value = 0.35;
+    src.connect(f).connect(g).connect(ctx.destination);
+    src.start();
+    beep(45, 0.6, 'sine', 0.3, -20);
+  } catch(e) {}
+}
+
+// ---------- music: 8-bit funk at 160 bpm. tap on the kick. ----------
+let musicGain = null, musicMuted = false;
+function mGain() {
+  if (!musicGain) { musicGain = audio().createGain(); musicGain.gain.value = 1; musicGain.connect(AC.destination); }
+  return musicGain;
+}
+function mNote(freq, t, dur, type, gain) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(gain, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(mGain());
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function mKick(t) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(150, t);
+  o.frequency.exponentialRampToValueAtTime(40, t + 0.11);
+  g.gain.setValueAtTime(0.20, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+  o.connect(g).connect(mGain());
+  o.start(t); o.stop(t + 0.15);
+}
+let noiseBuf = null;
+function mNoise(t, dur, gain, hp) {
+  if (!noiseBuf) {
+    noiseBuf = AC.createBuffer(1, AC.sampleRate * 0.3, AC.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = AC.createBufferSource(); src.buffer = noiseBuf;
+  const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(gain, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(mGain());
+  src.start(t); src.stop(t + dur + 0.02);
+}
+// note freqs
+const N = { E2:82.41, F2:87.31, G2:98, Eb2:77.78, A2:110, Bb2:116.54, B2:123.47,
+            C3:130.81, D3:146.83, Eb3:155.56, E3:164.81, A3:220,
+            G4:392, A4:440, C5:523.25, D5:587.33, Eb5:622.25, E5:659.26 };
+// 4 bars x 16 swung 16ths at a full 160. octave-pop funk with a rotten fourth bar.
+const BASS = {};
+[[0,N.A2],[2,N.A3],[6,N.G2],[7,N.A2],[10,N.C3],[12,N.A3],[14,N.G2]]
+  .forEach(([s,f]) => BASS[s] = f);                                          // bar 1: the one, then pops
+[[16,N.A2],[18,N.A3],[22,N.G2],[23,N.A2],[26,N.D3],[27,N.Eb3],[28,N.E3],[30,N.C3]]
+  .forEach(([s,f]) => BASS[s] = f);                                          // bar 2: chromatic creep
+[[32,N.A2],[34,N.A3],[37,N.A2],[38,N.G2],[40,N.A2],[42,N.C3],[43,N.D3],[45,N.C3],[46,N.A2]]
+  .forEach(([s,f]) => BASS[s] = f);                                          // bar 3: busy hands
+[[48,N.E2],[50,N.E3],[54,N.Eb2],[55,N.Eb3],[58,N.B2],[60,N.Eb3],[62,N.E3]]
+  .forEach(([s,f]) => BASS[s] = f);                                          // bar 4: uh oh
+const LEAD = { 4:N.C5, 28:N.A4, 36:N.G4, 44:N.C5, 46:N.D5, 60:N.Eb5, 63:N.E5 };
+const music = {
+  timer: null, step: 0, nextT: 0,
+  start() {
+    if (this.timer) return;
+    audio(); mGain();
+    this.step = 0;
+    this.nextT = AC.currentTime + 0.06;
+    this.timer = setInterval(() => this.tick(), 25);
+  },
+  stop() { clearInterval(this.timer); this.timer = null; },
+  tick() {
+    const sPer = 60 / TARGET_BPM / 4;              // 16ths at a full 160
+    while (this.nextT < AC.currentTime + 0.12) {
+      if (!musicMuted) this.schedule(this.step, this.nextT);
+      this.step = (this.step + 1) % 64;
+      this.nextT += sPer;
+    }
+  },
+  schedule(step, t) {
+    const sPer = 60 / TARGET_BPM / 4;
+    const bar16 = step % 16, bar = step >> 4;
+    const tt = (bar16 % 2 === 1) ? t + sPer * 0.30 : t;    // swing the off-16ths: THE groove
+    if (BASS[step]) mNote(BASS[step], tt, 0.09, 'square', 0.055);
+    if (LEAD[step]) mNote(LEAD[step], tt, 0.08, 'square', 0.026);
+    if (bar16 === 0 || bar16 === 10) mKick(tt);            // funk kick: the one + the and-of-3
+    if (bar16 === 6 && bar % 2 === 1) mKick(tt);           // extra push, alternate bars
+    if (bar16 === 4 || bar16 === 12) mNoise(tt, 0.09, 0.075, 1800);   // backbeat snare
+    if (bar16 === 7 || bar16 === 15) mNoise(tt, 0.04, 0.018, 2200);   // ghost snares
+    if (bar16 % 2 === 0) mNoise(tt, 0.03, bar16 % 4 === 2 ? 0.028 : 0.017, 7000); // hats, offbeats accented
+    if (bar16 === 14 && bar % 2 === 0) mNoise(tt, 0.16, 0.03, 6000);  // open-hat sizzle
+  }
+};
+
+// ---------- game state ----------
+const HUD = {
+  energy: document.getElementById('energy-bar'),
+  tempo: document.getElementById('tempo-bar'),
+  groove: document.getElementById('groove-bar'),
+  grooveWrap: document.getElementById('groove-wrap'),
+  score: document.getElementById('score'),
+  hiscore: document.getElementById('hiscore'),
+  speed: document.getElementById('speedline'),
+  dist: document.getElementById('distline'),
+  elim: document.getElementById('elimline'),
+  prompt: document.getElementById('prompt'),
+  toasts: document.getElementById('toasts'),
+  vignette: document.getElementById('vignette'),
+  flash: document.getElementById('flash'),
+  title: document.getElementById('title-screen'),
+  titleHiscore: document.getElementById('title-hiscore'),
+  credits: document.getElementById('credits-screen'),
+  fkCard: document.getElementById('fk-card'),
+  creditsRoll: document.getElementById('credits-roll'),
+  creditsRestart: document.getElementById('credits-restart'),
+  creditsScore: document.getElementById('credits-score'),
+  finish: document.getElementById('finish-screen'),
+  finishRes: document.getElementById('finish-res'),
+};
+function toast(text, color) {
+  const d = document.createElement('div');
+  d.className = 'toast'; d.textContent = text;
+  if (color) d.style.color = color;
+  HUD.toasts.appendChild(d);
+  setTimeout(() => d.remove(), 1700);
+}
+function pad6(n) { return String(Math.max(0, Math.floor(n))).padStart(6, '0'); }
+let hiScore = parseInt(localStorage.getItem('trs_hiscore') || '0', 10);
+HUD.titleHiscore.textContent = 'HI-SCORE ' + pad6(hiScore);
+
+let G = null;
+let player = null;
+const keys = {}; // held keys for lean steering
+const TARGET_BPM = 160, STRIDE_T = 60 / TARGET_BPM; // the optimal footstep interval
+const E_MAX = 300; // the tank
+
+let gameMode = 'race'; // 'race' | 'dev' — picked on the title screen, survives restarts
+function setMode(mode) {
+  gameMode = mode;
+  document.getElementById('mode-race').classList.toggle('sel', mode === 'race');
+  document.getElementById('mode-dev').classList.toggle('sel', mode === 'dev');
+  document.getElementById('devbadge').style.display = mode === 'dev' ? 'block' : 'none';
+  beep(mode === 'dev' ? 740 : 520, 0.08, 'square', 0.06);
+}
+
+function resetGame() {
+  for (const b of ragdolls) scene.remove(b.mesh);
+  ragdolls.length = 0;
+  for (const p of pickups) scene.remove(p.mesh);
+  pickups.length = 0;
+  for (const o of obstacles) scene.remove(o.mesh);
+  obstacles.length = 0;
+  for (const r of rivals) scene.remove(r.runner.group);
+  rivals.length = 0;
+  if (player) scene.remove(player.group);
+
+  player = makeRunner(0x2d7fd3, 0x1a1a1a);
+
+  G = {
+    state: 'title',        // title | running | dead | credits | finished
+    z: 0, x: 0, vx: 0,
+    lean: 0, leanVel: 0,
+    tempo: 0, energy: E_MAX, groove: 100,
+    emaInt: 0.7, fastWarnT: -10,               // stride-interval average; 160 bpm is the groove
+    baseSpeed: 8.0, paceBonus: 0, speed: 0, topSpeed: 0,
+    lastSide: 0, lastStrideT: -10, strideCount: 0,
+    boostT: 0, time: 0, deadT: 0, shake: 0,
+    score: 0, eliminations: 0, nextPaceAt: 250,
+    nextPickupZ: 60, nextObstacleZ: 110, nextRivalZ: 320,
+    bonked: false,
+    calls: LEVELS[curLevel].calls.slice(),   // trail announcements, in order
+  };
+  FINISH_Z = LEVELS[curLevel].finish;
+  finishG.position.set(0, terrainH(FINISH_Z), FINISH_Z);
+  document.getElementById('level-line').textContent = LEVELS[curLevel].name;
+
+  while (G.nextPickupZ < 260) { spawnPickup(G.nextPickupZ); G.nextPickupZ += 55 + Math.random()*45; }
+  while (G.nextObstacleZ < 260) { spawnObstacle(G.nextObstacleZ); G.nextObstacleZ += 45 + Math.random()*40; }
+  // the race pack: you start in the middle of it
+  for (let z = 25; z < 280; z += 30 + Math.random()*28) spawnRival(z);
+  spawnRival(8, 7.8); spawnRival(15, 8.3);   // two fast ones breathing down your neck
+
+  for (let i = 0; i < N_CHUNKS; i++) shapeChunk(chunks[i], (i-1)*CHUNK_LEN);
+
+  HUD.credits.style.display = 'none';
+  HUD.finish.style.display = 'none';
+  HUD.title.style.display = 'flex';
+  HUD.creditsRoll.classList.remove('rolling');
+  HUD.fkCard.classList.remove('parked');
+  HUD.creditsRestart.style.opacity = 0;
+  HUD.creditsScore.style.opacity = 0;
+  HUD.prompt.style.display = 'none';
+  HUD.elim.textContent = 'ELIMINATED: 0';
+  HUD.titleHiscore.textContent = 'HI-SCORE ' + pad6(hiScore);
+}
+
+function addScore(n) { G.score += n; }
+
+// ---------- groove damage ----------
+function grooveHit(amount, why, knockDir) {
+  const speedPain = Math.min(1.8, 1 + Math.max(0, (G.speed - 9) / 9)); // crash faster, hurt more
+  amount = Math.round(amount * speedPain);
+  G.groove = Math.max(0, G.groove - amount);
+  G.tempo *= 0.35;
+  G.shake = Math.min(1, G.shake + 0.45);
+  if (knockDir) G.vx += knockDir * 6;
+  toast(why + '  GROOVE -' + amount, '#d24dff');
+  beep(140, 0.18, 'sawtooth', 0.1, -80);
+  if (G.groove <= 0) explode();
+}
+
+// ---------- stride input ----------
+function startRun() {
+  if (G.state !== 'title') return;
+  G.state = 'running';
+  HUD.title.style.display = 'none';
+  music.start();                          // the beat IS the pace. tap the kick.
+  tiltZero = tiltRaw;                     // however you're holding it right now = neutral
+}
+function stride(side) { // -1 left, +1 right
+  if (G.state === 'title') startRun();
+  if (G.state !== 'running') return;
+
+  const now = G.time;
+  if (G.lastSide === side) {          // same foot twice: groove takes the hit
+    G.lastSide = side;
+    G.lastStrideT = now;
+    grooveHit(34, 'WRONG FOOT!');
+    return;
+  }
+
+  const dt = Math.min(now - G.lastStrideT, 1.5);
+  G.lastSide = side;
+  G.lastStrideT = now;
+  G.strideCount++;
+
+  G.emaInt = G.emaInt * 0.65 + dt * 0.35;     // rolling cadence
+  if (dt < STRIDE_T * 0.92) {                 // over 160 bpm: no faster, just wasteful
+    const waste = Math.min(4, 3.5 * (STRIDE_T / dt - 1));
+    G.energy = Math.max(0, G.energy - waste);
+    if (now - G.fastWarnT > 2.5) {
+      G.fastWarnT = now;
+      toast('TOO FAST! BURNING ENERGY', '#ff3b3b');
+    }
+  }
+  G.groove = Math.min(100, G.groove + 1.5);   // clean footwork slowly restores groove
+  G.vx += side * (1.1 + 1.8 * Math.min(dt, 0.9)); // gentle sidestep; real steering is A/D
+  beep(side < 0 ? 160 : 185, 0.05, 'triangle', 0.05);
+}
+
+let fkFlashT = null;
+function fkFlash() {                        // the word, briefly, then back to running
+  const f = document.getElementById('fk-flash');
+  f.style.display = 'block';
+  f.style.animation = 'none';
+  void f.offsetWidth;                       // restart the slam animation
+  f.style.animation = 'slam .25s ease-out';
+  clearTimeout(fkFlashT);
+  fkFlashT = setTimeout(() => { f.style.display = 'none'; }, 950);
+}
+
+// ---------- death ----------
+function explode() {
+  if (G.state !== 'running') return;
+  if (gameMode === 'dev') {                 // invincible: death is declined, groove refunded
+    G.groove = 60;
+    G.shake = Math.min(1, G.shake + 0.5);
+    fkFlash();                              // you still earn the word
+    fuuuck(0.85);
+    toast('DEV MODE: DEATH DECLINED', '#3fd5e8');
+    beep(60, 0.4, 'square', 0.14, -25);
+    setTimeout(() => beep(990, 0.12, 'square', 0.07), 250);
+    return;
+  }
+  G.state = 'dead';
+  G.deadT = 0;
+  G.shake = 1.6;
+  music.stop();                             // the band stops when the talent explodes
+  HUD.prompt.style.display = 'none';
+  const fwd = Math.max(3, G.speed);
+  ragdollize(player, new THREE.Vector3(G.vx, 6, fwd * 0.7), 14);
+  spawnGibs(G.x, terrainH(G.z), G.z, 16);
+  HUD.flash.style.transition = 'none';
+  HUD.flash.style.opacity = 0.9;
+  requestAnimationFrame(() => {
+    HUD.flash.style.transition = 'opacity .7s ease-out';
+    HUD.flash.style.opacity = 0;
+  });
+  boom();
+  fuuuck(0.75);                             // deep, long, sincere
+}
+
+function eliminate(rv) {
+  rv.alive = false;
+  G.eliminations++;
+  addScore(500);
+  HUD.elim.textContent = 'ELIMINATED: ' + G.eliminations;
+  const dir = (rv.x >= G.x) ? 1 : -1;
+  ragdollize(rv.runner, new THREE.Vector3(dir * (5 + Math.random()*3), 7 + Math.random()*3, G.speed * 1.15 + 4), 4);
+  G.shake = Math.min(1, G.shake + 0.35);
+  fuuuck(1.15 + Math.random()*0.5);         // theirs is higher and more surprised
+  toast('ELIMINATED  +500', '#ff3b3b');
+  beep(70, 0.25, 'square', 0.14, -30);
+  setTimeout(() => beep(500, 0.2, 'sawtooth', 0.07, 300), 60);
+}
+
+// ---------- input ----------
+addEventListener('keydown', e => {
+  audio();
+  const k = e.code;
+  if (k === 'KeyA' || k === 'KeyD') { e.preventDefault(); keys[k] = true; return; }
+  if (e.repeat) return;
+  if (k === 'ArrowLeft') { e.preventDefault(); stride(-1); }
+  else if (k === 'ArrowRight') { e.preventDefault(); stride(1); }
+  else if (k === 'Space') {
+    e.preventDefault();
+    if (G.state === 'running' && promptRival) eliminate(promptRival);
+  }
+  else if (k === 'KeyR') {
+    if (G.state === 'credits' || G.state === 'finished' || G.state === 'dead') resetGame();
+  }
+  else if (k === 'Digit1' && G.state === 'title') setMode('race');
+  else if (k === 'Digit2' && G.state === 'title') setMode('dev');
+  else if (k === 'Digit3' && G.state === 'title') {
+    curLevel = (curLevel + 1) % LEVELS.length;
+    resetGame();
+    beep(620, 0.08, 'square', 0.06);
+  }
+  else if (k === 'KeyN' && G.state === 'finished' && curLevel < LEVELS.length - 1) {
+    curLevel++;
+    resetGame();
+  }
+  else if (k === 'KeyM') {
+    musicMuted = !musicMuted;
+    toast(musicMuted ? 'MUSIC OFF' : 'MUSIC ON', '#aaa');
+  }
+});
+addEventListener('keyup', e => {
+  if (e.code === 'KeyA' || e.code === 'KeyD') keys[e.code] = false;
+});
+
+// ---------- mobile input: tilt to lean, thumbs to run ----------
+const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const TILT_MAX = 18;                 // degrees of tilt = full lean commitment
+const TILT_DEAD = 2.5;               // degrees of "I'm just holding a phone" forgiveness
+let tiltRaw = 0, tiltZero = 0, tiltActive = false;
+let tiltPermAsked = false;
+
+function tiltLean() {
+  if (!tiltActive) return 0;
+  let d = tiltRaw - tiltZero;
+  if (Math.abs(d) < TILT_DEAD) return 0;
+  d -= Math.sign(d) * TILT_DEAD;
+  return Math.max(-1, Math.min(1, d / TILT_MAX));
+}
+function onOrient(e) {
+  // pick the left/right axis for however the phone is rotated
+  const ang = screen.orientation ? screen.orientation.angle : (window.orientation || 0);
+  const g = e.gamma || 0, b = e.beta || 0;
+  let raw;
+  if (ang === 90) raw = b;
+  else if (ang === -90 || ang === 270) raw = -b;
+  else if (ang === 180) raw = -g;
+  else raw = g;
+  tiltRaw = raw;
+  if (!tiltActive) {
+    tiltActive = true;
+    tiltZero = raw;
+    const tb = document.getElementById('tiltbadge');
+    tb.textContent = 'TILT: ON'; tb.style.color = '#3ec93e';
+  }
+}
+function enableTilt() {              // must be called from a user gesture on iOS
+  if (typeof DeviceOrientationEvent === 'undefined') return false;
+  if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+    if (tiltPermAsked) return false;
+    tiltPermAsked = true;
+    DeviceOrientationEvent.requestPermission()
+      .then(p => {
+        if (p === 'granted') { addEventListener('deviceorientation', onOrient); toast('TILT ENABLED', '#3fd5e8'); }
+        else toast('TILT DENIED. TAP-ONLY MODE.', '#ffb400');
+      })
+      .catch(() => {});
+    return true;                     // this tap belongs to the permission dialog
+  }
+  if (!tiltPermAsked) {
+    tiltPermAsked = true;
+    addEventListener('deviceorientation', onOrient);
+  }
+  return false;
+}
+
+let wakeLock = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && IS_TOUCH) keepAwake();
+});
+
+let footT = { '-1':null, '1':null };
+function zoneFlash(side) {
+  const el = document.getElementById(side < 0 ? 'footL' : 'footR');
+  el.classList.add('hit');
+  clearTimeout(footT[side]);
+  footT[side] = setTimeout(() => el.classList.remove('hit'), 120);
+}
+
+function bindTap(id, fn) {
+  document.getElementById(id).addEventListener('touchstart', e => {
+    e.preventDefault(); e.stopPropagation(); audio(); fn();
+  }, { passive:false });
+}
+
+if (IS_TOUCH) {
+  document.body.classList.add('touch');
+  document.getElementById('tapzones').style.display = 'block';
+  document.getElementById('mutebtn').style.display = 'block';
+  document.getElementById('tiltbadge').style.display = 'block';
+
+  // reword & condense the manual for thumbs
+  document.querySelector('#title-screen .rules').innerHTML =
+    '<div>tap LEFT / RIGHT with your thumbs &mdash; that IS the running</div>' +
+    '<div>alternate. same thumb twice = WRONG FOOT</div>' +
+    '<div>160 BPM is the groove. run on the beat</div>' +
+    '<div>TILT the phone to lean. leaning has inertia</div>' +
+    '<div>groovometer empty = you explode. grab snacks</div>';
+  document.getElementById('mode-race').textContent = 'RACE MODE';
+  document.getElementById('mode-dev').textContent = 'DEV MODE — INVINCIBLE';
+  document.querySelector('.mode-row [style]').textContent = 'tap level to switch';
+  HUD.prompt.innerHTML = 'ELIMINATE?<br><span style="font-size:16px;color:#fff">[TAP HERE]</span>';
+  HUD.creditsRestart.textContent = 'TAP TO REASSEMBLE';
+
+  const titleHiscoreEl = document.getElementById('title-hiscore');
+  const needsTiltPerm = typeof DeviceOrientationEvent !== 'undefined' &&
+    typeof DeviceOrientationEvent.requestPermission === 'function';
+
+  // tilt status button — always present so problems are visible, not silent.
+  // Safari only exposes motion sensors on secure (https) pages; on plain http
+  // the permission API is simply absent and no prompt can ever appear.
+  const tiltBtn = document.createElement('div');
+  tiltBtn.id = 'tilt-enable-btn';
+  titleHiscoreEl.parentNode.insertBefore(tiltBtn, titleHiscoreEl);
+  tiltBtn.addEventListener('touchstart', e => e.stopPropagation(), { passive:true });
+
+  function requestTiltPerm(then) {
+    tiltPermAsked = true;
+    DeviceOrientationEvent.requestPermission()
+      .then(p => {
+        if (p === 'granted') {
+          addEventListener('deviceorientation', onOrient);
+          tiltBtn.textContent = 'TILT ENABLED ✓';
+          tiltBtn.style.color = '#3ec93e'; tiltBtn.style.borderColor = '#3ec93e';
+        } else {
+          tiltBtn.textContent = 'TILT DENIED — TAP-ONLY';
+          tiltBtn.style.color = '#ff3b3b'; tiltBtn.style.borderColor = '#ff3b3b';
+          toast('TILT DENIED. SETTINGS > SAFARI > MOTION & ORIENTATION', '#ffb400');
+        }
+        if (then) then();
+      })
+      .catch(err => { toast('TILT REQUEST FAILED: ' + err.message, '#ff3b3b'); if (then) then(); });
+  }
+
+  if (!window.isSecureContext) {
+    tiltBtn.textContent = 'TILT UNAVAILABLE — PAGE IS HTTP, NOT HTTPS';
+    tiltBtn.style.color = '#ff3b3b'; tiltBtn.style.borderColor = '#ff3b3b';
+    const tb = document.getElementById('tiltbadge');
+    tb.textContent = 'TILT: NEEDS HTTPS'; tb.style.color = '#ff3b3b';
+    tiltBtn.addEventListener('click', () => {
+      toast('SAFARI ONLY ALLOWS MOTION SENSORS ON HTTPS PAGES', '#ffb400');
+      toast('HOST THE GAME OVER HTTPS TO GET TILT. TAP-ONLY FOR NOW.', '#ffb400');
+    });
+  } else if (needsTiltPerm) {
+    tiltBtn.textContent = 'ENABLE TILT CONTROLS';
+    tiltBtn.addEventListener('click', () => { audio(); requestTiltPerm(); });
+  } else {
+    tiltBtn.textContent = 'TILT: AUTOMATIC ON THIS DEVICE';
+    tiltBtn.style.color = '#3ec93e'; tiltBtn.style.borderColor = '#3ec93e';
+    enableTilt();
+  }
+
+  // the only way a run starts on mobile: this button
+  const startBtn = document.createElement('div');
+  startBtn.id = 'startbtn';
+  startBtn.className = 'tbtn';
+  startBtn.textContent = 'START RUN';
+  titleHiscoreEl.parentNode.insertBefore(startBtn, titleHiscoreEl);
+  startBtn.addEventListener('touchstart', e => e.stopPropagation(), { passive:true });
+  startBtn.addEventListener('click', () => {
+    audio(); keepAwake();
+    if (needsTiltPerm && !tiltPermAsked) {
+      requestTiltPerm(() => { startRun(); toast('TAP L / R. ALTERNATE. GO.', '#3ec93e'); });
+      return;
+    }
+    if (!needsTiltPerm) enableTilt();   // non-iOS: just attach the listener
+    startRun();
+    toast('TAP L / R. ALTERNATE. GO.', '#3ec93e');
+  });
+
+  // tappable UI bits (these swallow the touch so it doesn't count as a stride)
+  bindTap('mode-race', () => { if (G.state === 'title') setMode('race'); });
+  bindTap('mode-dev',  () => { if (G.state === 'title') setMode('dev'); });
+  bindTap('level-line', () => {
+    if (G.state !== 'title') return;
+    curLevel = (curLevel + 1) % LEVELS.length;
+    resetGame();
+    beep(620, 0.08, 'square', 0.06);
+  });
+  bindTap('mutebtn', () => {
+    musicMuted = !musicMuted;
+    document.getElementById('mutebtn').innerHTML = musicMuted ? '&#9835; OFF' : '&#9835; ON';
+    toast(musicMuted ? 'MUSIC OFF' : 'MUSIC ON', '#aaa');
+  });
+  bindTap('prompt', () => {
+    if (G.state === 'running' && promptRival) eliminate(promptRival);
+  });
+  bindTap('btn-next', () => {
+    if (G.state === 'finished' && curLevel < LEVELS.length - 1) { curLevel++; resetGame(); }
+  });
+  bindTap('btn-again', () => { if (G.state === 'finished') resetGame(); });
+
+  // footsteps only count mid-run; the title screen is buttons + scrolling now
+  document.addEventListener('touchstart', e => {
+    audio();
+    if (G.state === 'running') {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        const side = t.clientX < innerWidth / 2 ? -1 : 1;
+        zoneFlash(side);
+        stride(side);
+      }
+    } else if (G.state === 'credits') {
+      e.preventDefault();
+      resetGame();
+    }
+    // title / finished / dead: buttons handle themselves, stray taps do nothing
+  }, { passive:false });
+
+  // no accidental zooming / long-press menus mid-race
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('contextmenu', e => e.preventDefault());
+
+  // rotating the phone changes which axis is "left/right" — re-find neutral
+  addEventListener('orientationchange', () => setTimeout(() => { tiltZero = tiltRaw; }, 350));
+}
+
+// ---------- main loop ----------
+let promptRival = null;
+let last = performance.now();
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+
+  if (G.state === 'running') {
+    G.time += dt;
+
+    // cadence → tempo: 160 bpm = 1.0, slower is proportionally slower.
+    // stopping stretches the effective interval, so tempo bleeds off smoothly.
+    const effInt = Math.max(G.emaInt, G.time - G.lastStrideT);
+    G.tempo = Math.max(0, Math.min(1, STRIDE_T / effInt));
+
+    // lean steering (A/D or phone tilt): a heavy underdamped spring. commit early, it arrives late.
+    const keyLean = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    const leanTarget = Math.max(-1, Math.min(1, keyLean + tiltLean()));
+    G.leanVel += (leanTarget - G.lean) * 13 * dt;  // soft spring: ~0.45s to full lean
+    G.leanVel *= Math.exp(-dt * 1.7);              // low damping: momentum lingers, overshoots
+    G.lean += G.leanVel * dt;
+    if (Math.abs(G.lean) > 1.15) {                 // hard shoulder of the lean itself
+      G.lean = Math.sign(G.lean) * 1.15;
+      G.leanVel *= 0.4;
+    }
+
+    // speed model — downhill, gravity has opinions you can't veto
+    const slope = terrainSlope(G.z);
+    const tempoMult = 0.12 + 0.88 * G.tempo;
+    const energyMult = G.energy > 75 ? 1 : 0.35 + 0.65 * (G.energy / 75);
+    const slopeMult = slope >= 0
+      ? Math.max(0.45, 1 - slope * 2.8)              // climbs are a slog
+      : Math.min(1.9, 1 - slope * 3.4);              // descents multiply you
+    const downhillPush = Math.max(0, -slope) * 22;   // and add free, unwanted speed
+    const boostMult = G.boostT > 0 ? 1.28 : 1;
+    G.speed = (G.baseSpeed + G.paceBonus) * tempoMult * energyMult * slopeMult * boostMult
+              + downhillPush;
+    if (G.speed > 10) G.shake = Math.max(G.shake, (G.speed - 10) * 0.04); // speed wobble
+    G.topSpeed = Math.max(G.topSpeed, G.speed);
+    if (G.boostT > 0) G.boostT -= dt;
+
+    // energy drain
+    G.energy -= (0.85 + G.speed * 0.072 + Math.max(0, slope) * 16) * dt;
+    G.energy = Math.max(0, Math.min(E_MAX, G.energy));
+    if (G.energy <= 0 && !G.bonked) { G.bonked = true; toast('BONKED. FIND SNACKS.', '#ff3b3b'); beep(120,0.5,'sine',0.1,-60); }
+    if (G.energy > 60) G.bonked = false;
+
+    // movement
+    G.z += G.speed * dt;
+    addScore(G.speed * dt);                     // distance is points. old rules.
+    G.vx *= Math.exp(-dt * 3.4);
+    const steerAuthority = Math.min(1, G.speed / 5);
+    G.x += (G.vx + G.lean * 4.2 * steerAuthority) * dt;
+    if (Math.abs(G.x) > TRAIL_HALF + 0.9) {     // deep in the rough
+      G.x = Math.sign(G.x) * (TRAIL_HALF + 0.9);
+      G.vx *= -0.3; G.leanVel *= -0.4;
+    }
+    const offTrail = Math.abs(G.x) > TRAIL_HALF - 0.2;
+    if (offTrail) {                             // rough shoulder: slow, noisy, bad idea
+      G.tempo *= Math.exp(-dt * 1.6);
+      G.shake = Math.min(0.35, G.shake + dt * 0.8);
+    }
+
+    // pace increments
+    if (G.z >= G.nextPaceAt) {
+      G.paceBonus += 0.7;
+      G.nextPaceAt += 250;
+      addScore(250);
+      toast('PACE UP! +SPEED +250', '#3ec93e');
+      beep(660, 0.09, 'square', 0.07); setTimeout(()=>beep(880,0.12,'square',0.07), 90);
+    }
+    while (G.calls.length && G.z > G.calls[0].z) {
+      toast(G.calls.shift().text, '#ffb400');
+      beep(440, 0.1, 'square', 0.06);
+    }
+
+    // spawn road ahead — obstacles thicken as you go
+    while (G.nextPickupZ < G.z + 300) { spawnPickup(G.nextPickupZ); G.nextPickupZ += 55 + Math.random()*45; }
+    while (G.nextObstacleZ < G.z + 300) {
+      spawnObstacle(G.nextObstacleZ);
+      let density = Math.max(0.55, 1 - G.z / 2500);
+      if (terrainSlope(G.nextObstacleZ) < -0.02) density *= 0.6; // descents are littered
+      G.nextObstacleZ += (38 + Math.random()*38) * density;
+    }
+    while (G.nextRivalZ < G.z + 350 && G.nextRivalZ < FINISH_Z - 60) {
+      spawnRival(G.nextRivalZ); G.nextRivalZ += 90 + Math.random()*70;
+    }
+
+    // pickups
+    for (const p of pickups) {
+      if (p.taken) continue;
+      p.mesh.rotation.y += dt * 2.5;
+      p.mesh.position.y = terrainH(p.z) + 0.9 + Math.sin(now*0.004 + p.z)*0.12;
+      if (Math.abs(p.z - G.z) < 1.4 && Math.abs(p.x - G.x) < 1.5) {
+        p.taken = true; p.mesh.visible = false;
+        G.energy = Math.min(E_MAX, G.energy + p.type.energy);
+        const pts = p.type.boost ? 150 : 50;
+        addScore(pts);
+        if (p.type.boost) { G.boostT = 6; toast('+' + p.type.energy + ' ' + p.type.name + ' !! SPEED BOOST', '#ffe12b'); }
+        else toast('+' + p.type.energy + ' ' + p.type.name, '#3ec93e');
+        beep(620, 0.08, 'sine', 0.08, 240);
+      }
+    }
+
+    // obstacles: hit them and the groove pays
+    for (const o of obstacles) {
+      if (o.hit) continue;
+      const dz = o.z - G.z;
+      if (!o.passed && dz < -0.9) {
+        o.passed = true;
+        const dx = Math.abs(o.x - G.x);
+        if (dx < o.halfW + 1.6) { addScore(25); toast('CLOSE!  +25', '#3fa9f5'); } // near miss
+      }
+      if (Math.abs(dz) < 0.9 && Math.abs(o.x - G.x) < o.halfW + 0.42) {
+        o.hit = true;
+        const knock = (G.x >= o.x) ? 1 : -1;
+        grooveHit(o.kind === 'LOG' ? 30 : 22, 'HIT A ' + o.kind + '!', knock);
+      }
+    }
+
+    // rivals
+    promptRival = null;
+    for (const rv of rivals) {
+      if (!rv.alive) continue;
+      rv.z += rv.speed * dt;
+      rv.wob += dt;
+      rv.x += Math.sin(rv.wob * 0.8) * dt * 0.4;
+      rv.runner.phase += rv.speed * dt * 2.4;
+      rv.runner.group.position.set(rv.x, terrainH(rv.z), rv.z);
+      animRunner(rv.runner, rv.runner.phase, 0.8);
+      const dz = rv.z - G.z;
+      if (dz < 7 && dz > -1.5) {
+        promptRival = rv;
+        rv.menaceT += dt;                     // linger and they get ideas
+        if (rv.menaceT > 3 && !rv.shoved) {
+          rv.shoved = true;
+          const dir = (G.x >= rv.x) ? 1 : -1;
+          grooveHit(20, 'SHOVED BY RIVAL!', dir);
+        }
+      }
+      if (!rv.passed && dz < -1.5) { rv.passed = true; addScore(100); toast('PASSED. MERCY. +100', '#aaa'); }
+      if (rv.wasBehind && dz > 1.5 && !rv.passedYou) {
+        rv.passedYou = true;
+        toast('A RUNNER PASSED YOU.', '#ffb400');
+        beep(220, 0.15, 'sawtooth', 0.06, -60);
+      }
+      rv.wasBehind = dz < 0;
+    }
+    if (G.state !== 'running') { /* a shove may have ended things */ }
+    HUD.prompt.style.display = (G.state === 'running' && promptRival) ? 'block' : 'none';
+
+    // finish
+    if (G.state === 'running' && G.z >= FINISH_Z) {
+      G.state = 'finished';
+      music.stop();
+      HUD.prompt.style.display = 'none';
+      const timeBonus = Math.max(0, Math.floor((360 - G.time) * 10));
+      addScore(2000 + timeBonus + Math.floor(G.energy / 3) * 10);
+      if (gameMode === 'race' && G.score > hiScore) { hiScore = Math.floor(G.score); localStorage.setItem('trs_hiscore', hiScore); }
+      const mins = Math.floor(G.time/60), secs = (G.time%60).toFixed(1);
+      HUD.finishRes.innerHTML =
+        LEVELS[curLevel].name + ' COMPLETE<br>' +
+        'TIME: ' + mins + 'm ' + secs + 's &nbsp;(BONUS +' + timeBonus + ')<br>' +
+        'ELIMINATED: ' + G.eliminations + ' RUNNERS<br>' +
+        'TOP SPEED: ' + (G.topSpeed*2.23694).toFixed(1) + ' MPH<br>' +
+        'SCORE: ' + pad6(G.score) + ' &nbsp; HI ' + pad6(hiScore) + '<br>' +
+        (G.eliminations === 0 ? 'A CLEAN RACE. SUSPICIOUS.' : 'THE TRAIL REMEMBERS.');
+      const hasNext = curLevel < LEVELS.length - 1;
+      const btnNext = document.getElementById('btn-next');
+      btnNext.style.display = hasNext ? 'inline-block' : 'none';
+      if (hasNext) btnNext.innerHTML = LEVELS[curLevel+1].name + (IS_TOUCH ? '' : ' [N]');
+      document.getElementById('btn-again').innerHTML =
+        (hasNext ? 'RUN IT BACK' : 'YOU BEAT THE WALL. AGAIN.') + (IS_TOUCH ? '' : ' [R]');
+      HUD.finish.style.display = 'flex';
+      beep(523,0.12,'square',0.08); setTimeout(()=>beep(659,0.12,'square',0.08),130);
+      setTimeout(()=>beep(784,0.25,'square',0.08),260);
+    }
+
+    // player avatar
+    if (G.state === 'running') {
+      player.group.position.set(G.x, terrainH(G.z), G.z);
+      player.group.rotation.y = -G.lean * 0.18 - G.vx * 0.04;
+      player.group.rotation.z = -G.lean * 0.32;   // the lean, visualized
+      animRunner(player, G.strideCount * Math.PI + (G.time - G.lastStrideT) * 7 * G.tempo,
+                 Math.min(1, 0.25 + G.tempo));
+    }
+
+    // recycle terrain chunks
+    for (const c of chunks) {
+      if (c.z0 + CHUNK_LEN < G.z - 70) {
+        let maxZ = -Infinity;
+        for (const c2 of chunks) maxZ = Math.max(maxZ, c2.z0);
+        shapeChunk(c, maxZ + CHUNK_LEN);
+      }
+    }
+    // cull passed stuff
+    for (let i = pickups.length-1; i >= 0; i--) {
+      if (pickups[i].z < G.z - 30) { scene.remove(pickups[i].mesh); pickups.splice(i,1); }
+    }
+    for (let i = obstacles.length-1; i >= 0; i--) {
+      if (obstacles[i].z < G.z - 30) { scene.remove(obstacles[i].mesh); obstacles.splice(i,1); }
+    }
+    for (let i = rivals.length-1; i >= 0; i--) {
+      const rv = rivals[i];
+      if (rv.alive && (rv.z < G.z - 45 || rv.z > G.z + 450)) {
+        scene.remove(rv.runner.group); rivals.splice(i,1);
+      }
+    }
+    for (let i = ragdolls.length-1; i >= 0; i--) {
+      if (ragdolls[i].mesh.position.z < G.z - 50) {
+        scene.remove(ragdolls[i].mesh); ragdolls.splice(i,1);
+      }
+    }
+
+    // HUD
+    HUD.energy.style.width = (G.energy / E_MAX * 100) + '%';
+    HUD.energy.style.background = G.energy > 150 ? '#3ec93e' : G.energy > 75 ? '#ffb400' : '#ff3b3b';
+    const bpm = Math.min(999, Math.round(60 / effInt));
+    document.querySelector('#tempo-wrap .bar-label').textContent =
+      'TEMPO ' + bpm + ' / ' + TARGET_BPM + ' BPM';
+    HUD.tempo.style.width = (G.tempo*100) + '%';
+    HUD.tempo.style.background = bpm > 172 ? '#ff3b3b' : bpm >= 146 ? '#3ec93e' : '#ffb400';
+    HUD.groove.style.width = G.groove + '%';
+    HUD.groove.style.background = G.groove > 40 ? '#d24dff' : '#ff3b3b';
+    HUD.grooveWrap.style.animation = G.groove <= 34 ? 'pulse2 .4s infinite alternate' : '';
+    HUD.score.firstChild.textContent = pad6(G.score);
+    HUD.hiscore.textContent = 'HI ' + pad6(gameMode === 'race' ? Math.max(hiScore, G.score) : hiScore);
+    HUD.speed.textContent = (G.speed*2.23694).toFixed(1) + ' MPH' + (G.boostT>0 ? ' ⚡' : '');
+    HUD.dist.textContent = Math.floor(G.z) + ' m / ' + FINISH_Z + ' m';
+    HUD.vignette.style.opacity = G.energy < 90 ? (1 - G.energy/90) * 0.9 : 0;
+  }
+
+  if (G.state === 'dead') {
+    G.deadT += dt;
+    // F**K arrives immediately-ish. it is the headline, not the epilogue.
+    if (G.deadT > 0.8 && HUD.credits.style.display === 'none') {
+      if (gameMode === 'race' && G.score > hiScore) { hiScore = Math.floor(G.score); localStorage.setItem('trs_hiscore', hiScore); }
+      HUD.credits.style.display = 'flex';
+      HUD.creditsScore.textContent = 'SCORE ' + pad6(G.score) + '   HI ' + pad6(hiScore);
+      beep(60, 0.5, 'square', 0.16, -30);
+      setTimeout(() => {                       // then the credits roll beneath it
+        HUD.fkCard.classList.add('parked');
+        HUD.creditsRoll.classList.add('rolling');
+      }, 1600);
+      setTimeout(() => {
+        HUD.creditsRestart.style.opacity = 1;
+        HUD.creditsScore.style.opacity = 1;
+        G.state = 'credits';
+      }, 2400);
+    }
+  }
+
+  updateRagdolls(dt);
+
+  // camera: fixed third-person chase (+ shake)
+  G.shake = Math.max(0, G.shake - dt * 2.2);
+  const camTargetZ = G.z - 8.5;
+  const camY = Math.max(terrainH(camTargetZ), terrainH(G.z)) + 4.3;
+  const lookY = terrainH(G.z) + 1.4;
+  camera.position.lerp(new THREE.Vector3(G.x * 0.55, camY, camTargetZ), 1 - Math.exp(-dt*5));
+  if (G.shake > 0.01) {
+    camera.position.x += (Math.random()-0.5) * G.shake * 0.5;
+    camera.position.y += (Math.random()-0.5) * G.shake * 0.5;
+  }
+  camera.lookAt(G.x * 0.8, lookY, G.z + 7);
+
+  renderer.render(scene, camera);
+}
+
+resetGame();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
